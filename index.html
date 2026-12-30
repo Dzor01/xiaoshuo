@@ -1460,6 +1460,198 @@ if('serviceWorker' in navigator){
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
 }
+</script><script>
+/* ===== 一键入库补丁（单段追加版） ===== */
+(function(){
+  // 1) 动态加一个“JS / 设定快贴”面板到「同步」页
+  const syncView = document.getElementById('view-sync');
+  if(syncView && !document.getElementById('quickIngestCard')){
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.id = 'quickIngestCard';
+    card.innerHTML = `
+      <h2>JS / 设定快贴（一键直入）</h2>
+      <p class="hint">粘贴 doubaoAdd([...])、【入库】块、JSON 数组，或“设定：… / 写法：…”逐行文本，自动写入对应表。</p>
+      <textarea id="jsQuickInput" rows="6" placeholder="例：&#10;设定：记忆交易不可逆&#10;写法：对话不写说道，用动作区分说话人&#10;或者直接粘贴【入库】/ JSON"></textarea>
+      <div class="actions" style="margin-top:8px">
+        <button id="jsQuickBtn" class="primary">直接入库</button>
+        <button id="jsQuickClear">清空</button>
+      </div>
+      <div id="jsQuickResult" class="hint" style="margin-top:8px"></div>
+    `;
+    syncView.appendChild(card);
+
+    document.getElementById('jsQuickBtn').addEventListener('click', () => {
+      quickIngest(document.getElementById('jsQuickInput').value);
+    });
+    document.getElementById('jsQuickClear').addEventListener('click', () => {
+      document.getElementById('jsQuickInput').value = '';
+      document.getElementById('jsQuickResult').textContent = '';
+    });
+  }
+})();
+
+function quickIngest(raw){
+  if(!raw || !raw.trim()){ toast('先粘贴内容'); return; }
+  let text = raw.trim();
+
+  const fnMatch = text.match(/doubaoAdd\s*\(\s*([\s\S]*?)\s*\)\s*;?$/);
+  if(fnMatch) text = fnMatch[1].trim();
+
+  if((text.startsWith('`') && text.endsWith('`')) ||
+     (text.startsWith('"') && text.endsWith('"'))){
+    text = text.slice(1, -1).trim();
+  }
+
+  const inboxMatch = text.match(/【入库】([\s\S]*?)【\/入库】/);
+  if(inboxMatch) text = inboxMatch[1].trim();
+
+  let items = null;
+  try { items = JSON.parse(text); } catch(e){}
+  if(!items){
+    try { items = (new Function('return (' + text + ')'))(); } catch(e){}
+  }
+  if(!items){
+    items = text.split('\n').map(l => l.trim()).filter(Boolean).map(line => {
+      const m = line.match(/^(设定|世界观|人物|写法|规则|偏好|习惯|伏笔|时间线)[:：]\s*(.+)$/);
+      if(!m) return null;
+      const tag = m[1], val = m[2].trim();
+      if(tag === '人物') return { target:'characters', data:{ name:val.slice(0,12), role:'配角', motivation:val, status:'有效' } };
+      if(tag === '伏笔') return { target:'foreshadowing', data:{ plantedText:val, status:'已埋未收' } };
+      if(tag === '时间线') return { target:'timeline', data:{ event:val } };
+      if(tag === '写法' || tag === '规则') return { target:'rules', data:{ category:'写作规则', content:val, scope:'全局', verifiable:'是' } };
+      if(tag === '偏好') return { target:'preferences', data:{ type:'审美偏好', name:val.slice(0,12), content:val, strength:'中', scope:'全局' } };
+      if(tag === '习惯') return { target:'habits', data:{ name:val.slice(0,12), content:val, scope:'全局', priority:'中' } };
+      return { target:'worldbuilding', data:{ category:'规则', name:val.slice(0,12), content:val } };
+    }).filter(Boolean);
+  }
+
+  if(!Array.isArray(items)) items = [items];
+  if(!items.length){ toast('没解析到可入库的条目'); return; }
+
+  const BOOK_TABLES = ['characters','worldbuilding','timeline','foreshadowing','chapters','decisions','issues','anchors'];
+  const GLOBAL_TABLES = ['habits','preferences','rules','templates'];
+  const ALL_TABLES = [...BOOK_TABLES, ...GLOBAL_TABLES, 'books'];
+
+  ALL_TABLES.forEach(t => { if(!Array.isArray(db[t])) db[t] = []; });
+
+  let bookId = currentBookId || db.books[0]?.id;
+  if(!bookId){
+    bookId = uid();
+    db.books.push({ id: bookId, title: '默认书', genre: '', status: '连载', cursorChapter: '0' });
+    currentBookId = bookId;
+  }
+
+  let added = 0, skipped = 0;
+
+  items.forEach(it => {
+    if(!it || typeof it !== 'object') return;
+    let target = it.target || it.table || it._target || '';
+    let data = it.data || it;
+
+    if(target === 'settings' || target === '设定' || !target){
+      if(data.role || data.motivation || data.aliases || data.appearance) target = 'characters';
+      else if(data.plantedText || data.payoffText) target = 'foreshadowing';
+      else if(data.event || data.chapter) target = 'timeline';
+      else target = 'worldbuilding';
+    }
+
+    if(target === '写法' || target === 'writing'){
+      if(data.strength || data.type) target = 'preferences';
+      else if(data.name && !data.category) target = 'habits';
+      else target = 'rules';
+    }
+
+    if(!ALL_TABLES.includes(target) || target === 'books'){ skipped++; return; }
+
+    const cleanData = { ...data };
+    delete cleanData.target;
+    delete cleanData.table;
+    delete cleanData._target;
+
+    const rec = { id: uid(), ...cleanData };
+    if(BOOK_TABLES.includes(target) && !rec.bookId) rec.bookId = bookId;
+    if(GLOBAL_TABLES.includes(target) && !rec.scope) rec.scope = '全局';
+
+    db[target].push(rec);
+    added++;
+  });
+
+  save();
+  refreshBookSelect();
+  refreshChapterSelects();
+  if(currentView === 'db') renderAll();
+  if(currentView === 'read') renderRead();
+  if(currentView === 'map') renderMap();
+
+  const msg = `已入库 ${added} 条` + (skipped ? `，跳过 ${skipped} 条` : '');
+  const res = document.getElementById('jsQuickResult');
+  if(res) res.textContent = msg;
+  toast(msg);
+}
+
+/* 修掉 books 自己看不到、新书被错误绑 bookId 的问题 */
+function currentRows(){
+  if(activeTab === 'books') return db.books || [];
+  const layer = SCHEMA[activeTab].layer;
+  const rows = db[activeTab] || [];
+  if(layer === 'book' && currentBookId) return rows.filter(r => r.bookId === currentBookId);
+  if(layer === 'book' && !currentBookId) return [];
+  return rows;
+}
+
+function renderTabs(){
+  const tabs = $('#tabs');
+  tabs.innerHTML = Object.entries(SCHEMA).map(([key, def]) => {
+    const count = key === 'books'
+      ? (db.books || []).length
+      : def.layer === 'book'
+        ? (db[key] || []).filter(r => r.bookId === currentBookId).length
+        : (db[key] || []).length;
+    return `<div class="tab ${key === activeTab ? 'active' : ''}" data-tab="${key}">${def.title}<span class="count">${count}</span></div>`;
+  }).join('');
+  tabs.querySelectorAll('.tab').forEach(t => {
+    t.addEventListener('click', () => {
+      activeTab = t.dataset.tab;
+      editingId = null;
+      renderAll();
+    });
+  });
+}
+
+function saveRecord(){
+  const def = SCHEMA[activeTab];
+  const data = {};
+  def.fields.forEach(f => {
+    const el = $(`#form [data-field="${f.key}"]`);
+    let v = el ? el.value.trim() : '';
+    if(f.key === 'chapterId' && f._labelToId) v = f._labelToId[v] || '';
+    data[f.key] = v;
+  });
+
+  if(activeTab === 'books' && !data.title){ toast('书需要书名'); return; }
+
+  let record;
+  if(editingId){
+    const idx = db[activeTab].findIndex(r => r.id === editingId);
+    if(idx >= 0) db[activeTab][idx] = { ...db[activeTab][idx], ...data };
+  } else {
+    record = { id: uid(), ...data };
+    if(activeTab === 'books'){
+      db.books.push(record);
+      currentBookId = record.id;
+    } else {
+      if(def.layer === 'book' && currentBookId) record.bookId = currentBookId;
+      db[activeTab].push(record);
+    }
+  }
+  save();
+  if(activeTab === 'books') refreshBookSelect();
+  if(activeTab === 'chapters') refreshChapterSelects();
+  editingId = null;
+  renderAll();
+  toast('已保存');
+}
 </script>
 </body>
 </html>
