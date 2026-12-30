@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="通读挂件">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>通读挂件 · 本地写作数据中枢</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f5f6fa;color:#1c1d24;font-size:14px;line-height:1.6;padding-bottom:env(safe-area-inset-bottom)}
+  header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#fff;border-bottom:1px solid #e6e7ee;position:sticky;top:0;z-index:20;flex-wrap:wrap;gap:8px}
+  header h1{margin:0;font-size:15px;font-weight:700}
+  header .actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #lastSaved{font-size:11px;color:#9a9bb0}
+  .book-bar{padding:8px 16px;background:#fff;border-bottom:1px solid #ececf5;display:flex;align-items:center;gap:8px;font-size:13px}
+  .book-bar select{flex:1;max-width:320px}
+  nav.view-tabs{display:flex;gap:4px;padding:8px 16px;background:#fff;border-bottom:1px solid #e6e7ee;position:sticky;top:0;z-index:15;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  nav.view-tabs button{white-space:nowrap;padding:8px 14px;border-radius:8px;border:1px solid #e2e3ec;background:#fff;font-family:inherit;font-size:13px;cursor:pointer;min-height:38px}
+  nav.view-tabs button.active{background:#5b5bd6;border-color:#5b5bd6;color:#fff;font-weight:600}
+  main{padding:14px;max-width:1500px;margin:0 auto}
+  .view{display:none}
+  .view.active{display:block}
+  .card{background:#fff;border:1px solid #e6e7ee;border-radius:12px;padding:14px;margin-bottom:12px}
+  .card h2{margin:0 0 10px;font-size:14px}
+  .hint{font-size:12px;color:#9a9bb0;margin:0 0 8px}
+  .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+  .tab{padding:6px 10px;border-radius:8px;border:1px solid #e2e3ec;background:#fff;cursor:pointer;font-size:12px}
+  .tab.active{background:#5b5bd6;border-color:#5b5bd6;color:#fff}
+  .tab .count{font-size:10px;opacity:.75;margin-left:3px}
+  .list{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto;margin-bottom:10px}
+  .item{border:1px solid #ececf5;border-radius:9px;padding:8px 10px;cursor:pointer;background:#fcfcfe;font-size:13px}
+  .item:hover{background:#f7f7fb}
+  .item.active{border-color:#b9b9f0;background:#f4f4ff}
+  .item .title{font-weight:600;margin-bottom:2px;word-break:break-all}
+  .item .meta{font-size:11px;color:#9a9bb0}
+  .form{display:flex;flex-direction:column;gap:8px;border-top:1px dashed #ececf5;padding-top:10px}
+  .field{display:flex;flex-direction:column;gap:4px}
+  .field label{font-size:12px;color:#5a5b6b;font-weight:600}
+  input,textarea,select{width:100%;border:1px solid #e2e3ec;border-radius:8px;padding:8px 10px;font-family:inherit;font-size:13px;background:#fbfbfd;color:#1c1d24;min-height:38px}
+  textarea{resize:vertical;line-height:1.6;min-height:60px}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:#b9b9f0;background:#fff}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  button{cursor:pointer;border:1px solid #e2e3ec;background:#fff;padding:9px 13px;border-radius:8px;font-family:inherit;font-size:13px;min-height:38px}
+  button:hover{background:#f7f7fb}
+  button.primary{background:#5b5bd6;border-color:#5b5bd6;color:#fff}
+  button.primary:hover{background:#4a4ac4}
+  button.danger{color:#dc2626;border-color:#fde8e8}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .pack-out{white-space:pre-wrap;font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#1c1d24;color:#e6e6ee;padding:12px;border-radius:9px;min-height:160px;max-height:420px;overflow:auto;-webkit-overflow-scrolling:touch}
+  .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#1c1d24;color:#fff;padding:9px 16px;border-radius:9px;font-size:13px;z-index:999;max-width:90vw;text-align:center}
+  .empty{color:#9a9bb0;font-size:13px;text-align:center;padding:16px}
+  /* 阅读视图 */
+  .read-layout{display:grid;grid-template-columns:220px 1fr;gap:12px}
+  .chapter-list{display:flex;flex-direction:column;gap:4px;max-height:520px;overflow-y:auto}
+  .chapter-item{padding:8px 10px;border:1px solid #ececf5;border-radius:8px;cursor:pointer;font-size:12.5px;background:#fcfcfe}
+  .chapter-item:hover{background:#f7f7fb}
+  .chapter-item.active{border-color:#b9b9f0;background:#f4f4ff}
+  .chapter-item .st{font-size:11px;color:#9a9bb0;margin-left:4px}
+  .reader-body{white-space:pre-wrap;font-size:15px;line-height:1.9;padding:14px;background:#fbfbfd;border:1px solid #ececf5;border-radius:10px;min-height:300px;max-height:600px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .mark{border-radius:3px;padding:0 1px;cursor:pointer}
+  .mark.P0{background:#ffd6d6}
+  .mark.P1{background:#ffe9c2}
+  .mark.P2{background:#e6f0ff}
+  .mark.active{outline:2px solid #5b5bd6}
+  .anchor-mark{border-bottom:2px solid;padding-bottom:1px;cursor:pointer}
+  .anchor-mark.w5{border-color:#dc2626;background:#fef2f2}
+  .anchor-mark.w4{border-color:#d97706;background:#fffbeb}
+  .anchor-mark.w3{border-color:#2563eb;background:#eff6ff}
+  .anchor-mark.w2{border-color:#6b7280;background:#f9fafb}
+  .anchor-mark.w1{border-color:#d1d5db;background:transparent}
+  .anchor-mark.type-暗线{border-style:dashed}
+  .anchor-mark.type-剧情{border-style:double}
+  .anchor-mark.type-伏笔{border-style:dotted}
+  .anchor-toolbar{position:fixed;left:0;right:0;bottom:0;z-index:300;background:#1c1d24;color:#fff;padding:12px 14px;display:flex;gap:8px;align-items:center;padding-bottom:calc(12px + env(safe-area-inset-bottom));flex-wrap:wrap}
+  .anchor-toolbar select{flex:1;min-width:100px;min-height:40px;background:#2a2b35;color:#fff;border-color:#3a3b45}
+  .anchor-toolbar button{min-height:40px;padding:0 14px}
+  .anchor-toolbar button.save{background:#5b5bd6;border:none;color:#fff}
+  .anchor-toolbar button.cancel{background:transparent;border:1px solid #555;color:#ccc}
+  /* 导图 */
+  .map-layout{display:grid;grid-template-columns:1fr 240px;gap:12px}
+  .map-tree{font-size:13px;line-height:1.8}
+  .map-tree details{margin-left:14px;position:relative}
+  .map-tree summary{cursor:pointer;list-style:none;padding:2px 0}
+  .map-tree summary::-webkit-details-marker{display:none}
+  .map-tree summary::before{content:'▸';display:inline-block;width:14px;color:#9a9bb0;transition:transform .15s}
+  .map-tree details[open]>summary::before{transform:rotate(90deg)}
+  .map-leaf{margin-left:14px;padding:2px 0;font-size:12.5px}
+  .map-node{cursor:pointer;border-radius:4px;padding:0 4px}
+  .map-node:hover{background:#f4f4ff}
+  .badge{font-size:11px;padding:1px 6px;border-radius:20px;margin-left:5px;display:inline-block}
+  .badge.w5{background:#fef2f2;color:#dc2626}
+  .badge.w4{background:#fffbeb;color:#d97706}
+  .badge.w3{background:#eff6ff;color:#2563eb}
+  .badge.w2{background:#f9fafb;color:#6b7280}
+  .badge.w1{background:#f3f4f6;color:#9ca3af}
+  .badge.type{background:#eef0ff;color:#5b5bd6}
+  .badge.hard{background:#fde8e8;color:#dc2626}
+  .map-side h3{font-size:13px;margin:12px 0 6px}
+  .map-side label{display:flex;gap:6px;align-items:center;font-size:12.5px;margin:4px 0;cursor:pointer}
+  .map-side input[type=checkbox]{width:auto;min-height:auto}
+  .legend{font-size:12px;line-height:2}
+  /* 审阅预览 */
+  .review-item{border:1px solid #ececf5;border-radius:9px;padding:10px;margin:8px 0;background:#fcfcfe;font-size:13px}
+  .review-item .sev{font-size:11px;font-weight:700;padding:1px 7px;border-radius:20px;margin-right:6px}
+  .sev.P0{background:#fde8e8;color:#dc2626}
+  .sev.P1{background:#fff4e0;color:#d97706}
+  .sev.P2{background:#e6f0ff;color:#2563eb}
+  .review-item .anchor{color:#5a5b6b;font-size:12px;margin:4px 0;font-style:italic}
+  .review-item .dup{color:#d97706;font-size:11px}
+  .review-item .unverified{color:#dc2626;font-size:11px}
+  @media(max-width:860px){
+    main{padding:10px}
+    .card{padding:11px}
+    .read-layout,.map-layout{grid-template-columns:1fr}
+    .grid2{grid-template-columns:1fr}
+    header{padding:8px 12px}
+    header h1{font-size:14px}
+    nav.view-tabs{padding:6px 10px}
+    nav.view-tabs button{padding:7px 10px;font-size:12px}
+    .list{max-height:220px}
+    .reader-body{font-size:16px;padding:12px}
+    .pack-out{font-size:11px;max-height:360px}
+    .map-tree details{margin-left:8px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>通读挂件</h1>
+  <div class="actions">
+    <span id="lastSaved">最后保存：—</span>
+    <button id="reloadDb">刷新</button>
+    <button id="exportDb">导出</button>
+    <button id="importBtn">导入</button>
+    <input type="file" id="importFile" accept=".json" hidden>
+  </div>
+</header>
+
+<div class="book-bar">
+  <span>当前书：</span>
+  <select id="currentBook"></select>
+</div>
+
+<nav class="view-tabs" id="viewTabs">
+  <button data-view="db" class="active">数据库</button>
+  <button data-view="read">阅读</button>
+  <button data-view="review">审阅</button>
+  <button data-view="map">导图</button>
+  <button data-view="sync">同步</button>
+</nav>
+
+<main>
+  <!-- 数据库视图 -->
+  <div id="view-db" class="view active">
+    <div class="card">
+      <h2>数据库</h2>
+      <div class="tabs" id="tabs"></div>
+      <div class="list" id="list"></div>
+      <div class="form" id="form"></div>
+    </div>
+  </div>
+
+  <!-- 阅读视图 -->
+  <div id="view-read" class="view">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+        <h2 style="margin:0">阅读</h2>
+        <div class="actions">
+          <select id="fontSize" style="width:auto;min-height:36px">
+            <option value="14">小</option>
+            <option value="16" selected>中</option>
+            <option value="18">大</option>
+          </select>
+          <button id="markRead">标记已读</button>
+        </div>
+      </div>
+      <div class="read-layout">
+        <div>
+          <div class="chapter-list" id="chapterList"></div>
+        </div>
+        <div>
+          <div class="reader-body" id="reader">选择章节开始阅读</div>
+          <div id="issuePopup" style="margin-top:10px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 审阅视图 -->
+  <div id="view-review" class="view">
+    <div class="card">
+      <h2>审阅解析</h2>
+      <p class="hint">把豆包回答整段粘贴进来，自动提取【审阅】块，预览后确认写入问题表。</p>
+      <textarea id="reviewInput" rows="6" placeholder="粘贴豆包审阅回答（含【审阅】块）…"></textarea>
+      <div class="actions" style="margin-top:8px">
+        <select id="reviewChapter" style="flex:1;min-width:160px"></select>
+        <button id="parseReview" class="primary">解析审阅</button>
+        <button id="clearReview">清空</button>
+      </div>
+      <div id="reviewPreview" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <!-- 导图视图 -->
+  <div id="view-map" class="view">
+    <div class="card">
+      <h2>导图</h2>
+      <div class="map-layout">
+        <div id="mapBody"></div>
+        <div class="map-side">
+          <h3>筛选</h3>
+          <label><input type="checkbox" checked data-f="characters"> 人物</label>
+          <label><input type="checkbox" checked data-f="worldbuilding"> 世界观</label>
+          <label><input type="checkbox" checked data-f="timeline"> 时间线</label>
+          <label><input type="checkbox" checked data-f="foreshadowing"> 伏笔</label>
+          <label><input type="checkbox" checked data-f="anchors"> 锚点</label>
+          <h3>最低权重</h3>
+          <select id="minWeight">
+            <option value="1">全部</option>
+            <option value="3">≥3 重要以上</option>
+            <option value="4">≥4 主线级</option>
+            <option value="5">仅 5</option>
+          </select>
+          <h3>图例</h3>
+          <div class="legend">
+            <span class="badge w5">权重5</span>主线级<br>
+            <span class="badge w4">权重4</span>重要<br>
+            <span class="badge w3">权重3</span>中等<br>
+            <span class="badge type">类型</span>暗线/人物/剧情<br>
+            <span class="badge hard">硬约束</span>不可违背
+          </div>
+          <h3>导出</h3>
+          <button id="exportMermaid">复制 Mermaid 源码</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 同步视图 -->
+  <div id="view-sync" class="view">
+    <div class="card">
+      <h2>同步包</h2>
+      <div class="actions" style="margin-bottom:10px;flex-wrap:wrap" id="syncMode">
+        <button class="primary" data-mode="full">全量</button>
+        <button data-mode="continue">按书续写</button>
+        <button data-mode="reviewChapter">审阅当前章</button>
+        <button data-mode="reviewBook">审阅全书</button>
+        <button data-mode="task">按任务</button>
+        <button data-mode="index">仅索引</button>
+      </div>
+      <div id="syncParams" style="margin-bottom:10px"></div>
+      <div class="actions" style="margin-bottom:8px">
+        <button id="gen" class="primary">生成同步包</button>
+        <button id="copy">复制</button>
+      </div>
+      <div class="pack-out" id="packOut">尚未生成</div>
+    </div>
+
+    <div class="card">
+      <h2>接收豆包入库</h2>
+      <p class="hint">把豆包回答整段粘贴进来，自动提取【入库】块，预览后确认写入数据库。</p>
+      <textarea id="inboxInput" rows="5" placeholder="粘贴豆包回答…"></textarea>
+      <div class="actions" style="margin-top:8px">
+        <button id="parseInbox" class="primary">解析入库</button>
+        <button id="clearInbox">清空</button>
+      </div>
+      <div id="inboxPreview" style="margin-top:10px"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+/* ============ 工具函数 ============ */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const DB_KEY = 'doubao_db_v1';
+const SAVED_KEY = 'doubao_db_saved_at';
+const EXPORT_KEY = 'last_export_at';
+
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function esc(s){ return (s ?? '').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function toast(msg){
+  const el = document.createElement('div');
+  el.className = 'toast'; el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2400);
+}
+function normalize(s){
+  return (s||'').replace(/\s+/g,'').replace(/[，。！？、；：“”‘’（）《》【】\-—…·.,!?;:"'()]/g,'');
+}
+function locate(anchor, text){
+  if(!anchor || !text) return null;
+  let idx = text.indexOf(anchor);
+  if(idx >= 0) return { start: idx, end: idx + anchor.length };
+  const re = anchor.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+');
+  try {
+    const m = text.match(new RegExp(re));
+    if(m) return { start: m.index, end: m.index + m[0].length };
+  } catch(e){}
+  return null;
+}
+
+/* ============ 数据模型 ============ */
+const SCHEMA = {
+  habits: {
+    title: '写法习惯', layer: 'global',
+    fields: [
+      {key:'name',label:'名称',type:'text'},
+      {key:'content',label:'内容',type:'textarea'},
+      {key:'scope',label:'范围',type:'select',options:['全局','书专属']},
+      {key:'priority',label:'优先级',type:'select',options:['高','中','低']},
+      {key:'tags',label:'标签',type:'text'}
+    ],
+    display: r => r.name || (r.content||'').slice(0,20),
+    meta: r => `${r.scope||''} · ${r.priority||''}`
+  },
+  preferences: {
+    title: '偏好库', layer: 'global',
+    fields: [
+      {key:'type',label:'类型',type:'select',options:['审美偏好','语言偏好','结构偏好','阅读偏好','禁忌','其他']},
+      {key:'name',label:'名称',type:'text'},
+      {key:'content',label:'内容',type:'textarea'},
+      {key:'strength',label:'强度',type:'select',options:['强','中','弱']},
+      {key:'scope',label:'范围',type:'select',options:['全局','书专属']}
+    ],
+    display: r => r.name || (r.content||'').slice(0,20),
+    meta: r => `${r.type||''} · ${r.strength||''}`
+  },
+  rules: {
+    title: '规则库', layer: 'global',
+    fields: [
+      {key:'content',label:'规则内容',type:'textarea'},
+      {key:'category',label:'分类',type:'select',options:['写作规则','视角切换','写法应用','最优写法选择','段落比例排序','信息释放','对话规则','节奏','其他']},
+      {key:'scope',label:'范围',type:'select',options:['全局','书专属']},
+      {key:'source',label:'来源',type:'text'},
+      {key:'verifiable',label:'可验证',type:'select',options:['是','否']},
+      {key:'priority',label:'优先级',type:'select',options:['高','中','低']}
+    ],
+    display: r => (r.content||'').slice(0,25),
+    meta: r => `${r.category||''} · ${r.scope||''}`
+  },
+  templates: {
+    title: '任务模板', layer: 'global',
+    fields: [
+      {key:'name',label:'名称',type:'text'},
+      {key:'content',label:'模板内容',type:'textarea'},
+      {key:'scene',label:'场景',type:'select',options:['续写','审阅','改稿','设定检查','大纲','其他']},
+      {key:'tags',label:'标签',type:'text'}
+    ],
+    display: r => r.name,
+    meta: r => r.scene||''
+  },
+  books: {
+    title: '书籍', layer: 'book',
+    fields: [
+      {key:'title',label:'书名',type:'text'},
+      {key:'genre',label:'类型',type:'text'},
+      {key:'status',label:'状态',type:'select',options:['构思','连载','暂停','完结']},
+      {key:'summary',label:'简介',type:'textarea'},
+      {key:'wordCount',label:'字数',type:'text'},
+      {key:'cursorChapter',label:'写到第几章',type:'text'},
+      {key:'cursorSentence',label:'上一章最后一句',type:'textarea'}
+    ],
+    display: r => r.title || '未命名',
+    meta: r => `${r.status||''} · 第${r.cursorChapter||'?'}章`
+  },
+  characters: {
+    title: '人物', layer: 'book',
+    fields: [
+      {key:'name',label:'姓名',type:'text'},
+      {key:'aliases',label:'别名/称谓',type:'text'},
+      {key:'role',label:'角色',type:'select',options:['主角','配角','反派','龙套']},
+      {key:'age',label:'年龄',type:'text'},
+      {key:'appearance',label:'外貌',type:'textarea'},
+      {key:'personality',label:'性格',type:'text'},
+      {key:'motivation',label:'核心动机',type:'textarea'},
+      {key:'arc',label:'人物弧线',type:'textarea'},
+      {key:'relationships',label:'关系',type:'text'},
+      {key:'firstAppearChapter',label:'首次出场章',type:'text'},
+      {key:'status',label:'状态',type:'select',options:['有效','已退场','废弃']},
+      {key:'notes',label:'备注',type:'textarea'}
+    ],
+    display: r => r.name || '未命名',
+    meta: r => `${r.role||''} · ${r.status||''}`
+  },
+  worldbuilding: {
+    title: '世界观', layer: 'book',
+    fields: [
+      {key:'category',label:'分类',type:'select',options:['地理','势力','规则','历史','物品','力量体系','其他']},
+      {key:'name',label:'名称',type:'text'},
+      {key:'content',label:'内容',type:'textarea'},
+      {key:'constraints',label:'硬约束',type:'textarea'},
+      {key:'notes',label:'备注',type:'textarea'}
+    ],
+    display: r => r.name || '未命名',
+    meta: r => r.category||''
+  },
+  timeline: {
+    title: '时间线', layer: 'book',
+    fields: [
+      {key:'chapter',label:'章节',type:'text'},
+      {key:'time',label:'故事内时间',type:'text'},
+      {key:'event',label:'事件',type:'textarea'},
+      {key:'characters',label:'涉及人物',type:'text'},
+      {key:'impact',label:'影响',type:'textarea'},
+      {key:'notes',label:'备注',type:'textarea'}
+    ],
+    display: r => (r.event||'').slice(0,25),
+    meta: r => `第${r.chapter||'?'}章 · ${r.time||''}`
+  },
+  foreshadowing: {
+    title: '伏笔', layer: 'book',
+    fields: [
+      {key:'plantedChapter',label:'埋设章',type:'text'},
+      {key:'plantedText',label:'埋设原文',type:'textarea'},
+      {key:'payoffChapter',label:'回收章',type:'text'},
+      {key:'payoffText',label:'回收原文',type:'textarea'},
+      {key:'status',label:'状态',type:'select',options:['已埋未收','已收','废弃']},
+      {key:'notes',label:'备注',type:'textarea'}
+    ],
+    display: r => (r.plantedText||'').slice(0,20) || '未命名',
+    meta: r => `${r.status||''} · 第${r.plantedChapter||'?'}章`
+  },
+  chapters: {
+    title: '章节', layer: 'book',
+    fields: [
+      {key:'index',label:'序号',type:'text'},
+      {key:'title',label:'标题',type:'text'},
+      {key:'content',label:'正文',type:'textarea'},
+      {key:'summary',label:'摘要',type:'textarea'},
+      {key:'endingAnchor',label:'结尾锚点',type:'textarea'},
+      {key:'wordCount',label:'字数',type:'text'},
+      {key:'status',label:'状态',type:'select',options:['草稿','定稿']},
+      {key:'readState',label:'阅读状态',type:'select',options:['未读','在读','已读']},
+      {key:'readProgress',label:'阅读进度',type:'text'}
+    ],
+    display: r => `第${r.index||'?'}章 ${r.title||''}`,
+    meta: r => `${r.wordCount||0}字 · ${r.status||''} · ${r.readState||''}`
+  },
+  decisions: {
+    title: '已定决策', layer: 'book',
+    fields: [
+      {key:'content',label:'决策内容',type:'textarea'},
+      {key:'status',label:'状态',type:'select',options:['生效','废止']},
+      {key:'source',label:'来源',type:'text'}
+    ],
+    display: r => (r.content||'').slice(0,25),
+    meta: r => r.status||''
+  },
+  issues: {
+    title: '审阅问题', layer: 'book',
+    fields: [
+      {key:'chapterId',label:'章节',type:'select',options:[]},
+      {key:'severity',label:'严重度',type:'select',options:['P0','P1','P2']},
+      {key:'type',label:'类型',type:'select',options:['设定冲突','伏笔缺失','动机不足','规则违背','结构未兑现','读者体验','其他']},
+      {key:'anchor',label:'原文锚点',type:'text'},
+      {key:'problem',label:'问题',type:'textarea'},
+      {key:'why',label:'原因',type:'textarea'},
+      {key:'suggestion',label:'建议',type:'textarea'},
+      {key:'source',label:'来源',type:'select',options:['作者视角','读者视角','汇总']},
+      {key:'ruleId',label:'关联规则ID',type:'text'},
+      {key:'status',label:'状态',type:'select',options:['待处理','采纳','忽略']},
+      {key:'verified',label:'已验证',type:'select',options:['是','否']}
+    ],
+    display: r => `${r.severity||''} ${(r.problem||'').slice(0,25)}`,
+    meta: r => `${r.type||''} · ${r.status||''}`
+  },
+  anchors: {
+    title: '锚点', layer: 'book',
+    fields: [
+      {key:'chapterId',label:'章节',type:'select',options:[]},
+      {key:'anchor',label:'原文片段',type:'text'},
+      {key:'type',label:'类型',type:'select',options:['暗线','人物','剧情','设定','伏笔','主题','其他']},
+      {key:'weight',label:'权重',type:'select',options:['5','4','3','2','1']},
+      {key:'weightWhy',label:'权重理由',type:'text'},
+      {key:'targetId',label:'关联对象ID',type:'text'},
+      {key:'note',label:'备注',type:'textarea'},
+      {key:'status',label:'状态',type:'select',options:['有效','已回收','废弃']}
+    ],
+    display: r => (r.anchor||'').slice(0,25),
+    meta: r => `${r.type||''} · 权重${r.weight||'?'}`
+  }
+};
+
+let db = {};
+Object.keys(SCHEMA).forEach(k => db[k] = []);
+let activeTab = 'habits';
+let editingId = null;
+let currentBookId = null;
+let currentView = 'db';
+let currentChapterId = null;
+let syncMode = 'full';
+let syncParam = '';
+let inboxItems = [];
+let reviewItems = [];
+
+/* ============ 存储 ============ */
+function load(){
+  try {
+    const d = JSON.parse(localStorage.getItem(DB_KEY) || 'null');
+    if(d){
+      Object.keys(SCHEMA).forEach(k => {
+        db[k] = Array.isArray(d[k]) ? d[k] : [];
+      });
+    }
+  } catch(e){}
+  refreshBookSelect();
+  const saved = localStorage.getItem(SAVED_KEY);
+  $('#lastSaved').textContent = '最后保存：' + (saved || '—');
+  refreshExportHint();
+}
+
+function save(){
+  localStorage.setItem(DB_KEY, JSON.stringify(db));
+  const t = new Date().toLocaleString();
+  localStorage.setItem(SAVED_KEY, t);
+  $('#lastSaved').textContent = '最后保存：' + t;
+}
+
+function refreshBookSelect(){
+  const sel = $('#currentBook');
+  const opts = db.books.map(b => ({ id: b.id, title: b.title || '未命名' }));
+  if(!opts.length){
+    sel.innerHTML = '<option value="">（还没有书，去数据库→书籍新建）</option>';
+    currentBookId = null;
+    return;
+  }
+  sel.innerHTML = opts.map(o => `<option value="${o.id}" ${o.id === currentBookId ? 'selected' : ''}>${esc(o.title)}</option>`).join('');
+  if(!currentBookId || !opts.find(o => o.id === currentBookId)){
+    currentBookId = opts[0].id;
+    sel.value = currentBookId;
+  }
+  refreshChapterSelects();
+}
+
+function refreshChapterSelects(){
+  const chapters = db.chapters.filter(c => c.bookId === currentBookId);
+  const opts = chapters.map(c => ({ id: c.id, label: `第${c.index||'?'}章 ${c.title||''}` }));
+  ['issues','anchors'].forEach(k => {
+    const f = SCHEMA[k].fields.find(x => x.key === 'chapterId');
+    if(f){
+      f.options = ['', ...opts.map(o => o.label)];
+      f._labelToId = {};
+      opts.forEach(o => f._labelToId[o.label] = o.id);
+    }
+  });
+  const rc = $('#reviewChapter');
+  if(rc){
+    rc.innerHTML = opts.length
+      ? opts.map(o => `<option value="${o.id}">${esc(o.label)}</option>`).join('')
+      : '<option value="">（本章还没有章节）</option>';
+  }
+}
+
+function refreshExportHint(){
+  const last = localStorage.getItem(EXPORT_KEY);
+  const btn = $('#exportDb');
+  if(!last){
+    btn.textContent = '导出';
+    return;
+  }
+  const days = Math.floor((Date.now() - +last) / 86400000);
+  if(days >= 3){
+    btn.textContent = `导出（${days}天未备份）`;
+    btn.style.borderColor = '#d97706';
+    btn.style.color = '#d97706';
+  } else {
+    btn.textContent = '导出';
+    btn.style.borderColor = '';
+    btn.style.color = '';
+  }
+}
+
+/* ============ 视图切换 ============ */
+function switchView(view){
+  currentView = view;
+  $$('#viewTabs button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
+  if(view === 'db') renderAll();
+  if(view === 'read') renderRead();
+  if(view === 'map') renderMap();
+  if(view === 'sync') renderSyncParams();
+  if(view === 'review') refreshChapterSelects();
+}
+
+/* ============ 数据库视图 ============ */
+function currentRows(){
+  const layer = SCHEMA[activeTab].layer;
+  const rows = db[activeTab] || [];
+  if(layer === 'book' && currentBookId){
+    return rows.filter(r => r.bookId === currentBookId);
+  }
+  if(layer === 'book' && !currentBookId){
+    return [];
+  }
+  return rows;
+}
+
+function renderTabs(){
+  const tabs = $('#tabs');
+  tabs.innerHTML = Object.entries(SCHEMA).map(([key, def]) => {
+    const count = def.layer === 'book'
+      ? (db[key] || []).filter(r => r.bookId === currentBookId).length
+      : (db[key] || []).length;
+    return `<div class="tab ${key === activeTab ? 'active' : ''}" data-tab="${key}">${def.title}<span class="count">${count}</span></div>`;
+  }).join('');
+  tabs.querySelectorAll('.tab').forEach(t => {
+    t.addEventListener('click', () => {
+      activeTab = t.dataset.tab;
+      editingId = null;
+      renderAll();
+    });
+  });
+}
+
+function renderList(){
+  const def = SCHEMA[activeTab];
+  const rows = currentRows();
+  if(!rows.length){
+    $('#list').innerHTML = `<div class="empty">${def.title}为空，点击下方新建</div>`;
+    return;
+  }
+  $('#list').innerHTML = rows.map(r => `
+    <div class="item ${r.id === editingId ? 'active' : ''}" data-id="${r.id}">
+      <div class="title">${esc(def.display(r))}</div>
+      <div class="meta">${esc(def.meta(r))}</div>
+    </div>
+  `).join('');
+  $('#list').querySelectorAll('.item').forEach(el => {
+    el.addEventListener('click', () => {
+      editingId = el.dataset.id;
+      renderAll();
+    });
+  });
+}
+
+function renderForm(){
+  const def = SCHEMA[activeTab];
+  const record = editingId ? (db[activeTab] || []).find(r => r.id === editingId) : null;
+  const fields = def.fields.map(f => {
+    let val = record ? (record[f.key] ?? '') : '';
+    if(f.key === 'chapterId' && record && f._labelToId){
+      // 把 id 还原成 label
+      const label = Object.keys(f._labelToId).find(k => f._labelToId[k] === val);
+      if(label) val = label;
+    }
+    if(f.type === 'textarea'){
+      return `<div class="field"><label>${f.label}</label>
+        <textarea data-field="${f.key}" rows="3">${esc(val)}</textarea></div>`;
+    }
+    if(f.type === 'select'){
+      const opts = f.options || [];
+      return `<div class="field"><label>${f.label}</label>
+        <select data-field="${f.key}">
+          ${opts.map(o => `<option value="${esc(o)}" ${o === val ? 'selected' : ''}>${esc(o)||'—'}</option>`).join('')}
+        </select></div>`;
+    }
+    return `<div class="field"><label>${f.label}</label>
+      <input data-field="${f.key}" value="${esc(val)}"></div>`;
+  }).join('');
+
+  $('#form').innerHTML = fields + `
+    <div class="actions">
+      <button id="saveBtn" class="primary">${record ? '保存修改' : '新建记录'}</button>
+      ${record ? '<button id="deleteBtn" class="danger">删除</button>' : ''}
+    </div>
+  `;
+  $('#saveBtn').addEventListener('click', saveRecord);
+  if(record){
+    $('#deleteBtn').addEventListener('click', () => {
+      if(!confirm('确认删除？')) return;
+      db[activeTab] = db[activeTab].filter(r => r.id !== editingId);
+      editingId = null;
+      save(); refreshBookSelect(); renderAll();
+      toast('已删除');
+    });
+  }
+}
+
+function saveRecord(){
+  const def = SCHEMA[activeTab];
+  const data = {};
+  def.fields.forEach(f => {
+    const el = $(`#form [data-field="${f.key}"]`);
+    let v = el ? el.value.trim() : '';
+    if(f.key === 'chapterId' && f._labelToId){
+      v = f._labelToId[v] || '';
+    }
+    data[f.key] = v;
+  });
+
+  if(activeTab === 'books' && !data.title){ toast('书需要书名'); return; }
+
+  let record;
+  if(editingId){
+    const idx = db[activeTab].findIndex(r => r.id === editingId);
+    if(idx >= 0) db[activeTab][idx] = { ...db[activeTab][idx], ...data };
+  } else {
+    record = { id: uid(), ...data };
+    if(def.layer === 'book' && currentBookId) record.bookId = currentBookId;
+    db[activeTab].push(record);
+  }
+  save();
+  if(activeTab === 'books') refreshBookSelect();
+  if(activeTab === 'chapters') refreshChapterSelects();
+  editingId = null;
+  renderAll();
+  toast('已保存');
+}
+
+function renderAll(){
+  if(currentView !== 'db') return;
+  renderTabs();
+  renderList();
+  renderForm();
+}
+
+/* ============ 阅读视图 ============ */
+function renderRead(){
+  const chapters = db.chapters.filter(c => c.bookId === currentBookId);
+  const list = $('#chapterList');
+  if(!chapters.length){
+    list.innerHTML = '<div class="empty">这本书还没有章节</div>';
+    $('#reader').innerHTML = '选择章节开始阅读';
+    return;
+  }
+  list.innerHTML = chapters.map(c => `
+    <div class="chapter-item ${c.id === currentChapterId ? 'active' : ''}" data-id="${c.id}">
+      第${c.index||'?'}章 ${esc(c.title||'')}
+      <span class="st">${c.readState === '已读' ? '✓' : c.readState === '在读' ? '●' : ''}</span>
+    </div>
+  `).join('');
+  list.querySelectorAll('.chapter-item').forEach(el => {
+    el.addEventListener('click', () => {
+      currentChapterId = el.dataset.id;
+      renderRead();
+    });
+  });
+
+  if(!currentChapterId || !chapters.find(c => c.id === currentChapterId)){
+    currentChapterId = chapters[0].id;
+  }
+  renderChapterContent();
+}
+
+function renderChapterContent(){
+  const ch = db.chapters.find(c => c.id === currentChapterId);
+  if(!ch){ $('#reader').textContent = '选择章节'; return; }
+  if(ch.readState === '未读' || !ch.readState){ ch.readState = '在读'; save(); }
+
+  const issues = db.issues.filter(i => i.chapterId === ch.id && i.status !== '忽略' && i.verified !== '否');
+  const anchors = db.anchors.filter(a => a.chapterId === ch.id && a.status === '有效');
+  const text = ch.content || '';
+
+  // 收集所有标记
+  const marks = [];
+  issues.forEach(i => {
+    const loc = locate(i.anchor, text);
+    if(loc) marks.push({ ...i, ...loc, kind: 'issue' });
+  });
+  anchors.forEach(a => {
+    const loc = locate(a.anchor, text);
+    if(loc) marks.push({ ...a, ...loc, kind: 'anchor' });
+  });
+  marks.sort((a,b) => a.start - b.start);
+
+  // 去重叠
+  const merged = [];
+  let cursor = 0;
+  for(const m of marks){
+    if(m.start < cursor) continue;
+    merged.push(m);
+    cursor = m.end;
+  }
+
+  let html = '', pos = 0;
+  for(const m of merged){
+    html += esc(text.slice(pos, m.start));
+    if(m.kind === 'issue'){
+      html += `<mark class="mark ${m.severity}" data-kind="issue" data-id="${m.id}">${esc(text.slice(m.start, m.end))}</mark>`;
+    } else {
+      html += `<mark class="anchor-mark w${m.weight} type-${m.type}" data-kind="anchor" data-id="${m.id}">${esc(text.slice(m.start, m.end))}</mark>`;
+    }
+    pos = m.end;
+  }
+  html += esc(text.slice(pos));
+  $('#reader').innerHTML = html;
+  $('#reader').style.fontSize = ($('#fontSize').value || 16) + 'px';
+
+  $('#reader').querySelectorAll('mark').forEach(m => {
+    m.addEventListener('click', () => {
+      if(m.dataset.kind === 'issue') showIssuePopup(m.dataset.id);
+      else showAnchorPopup(m.dataset.id);
+    });
+  });
+}
+
+function showIssuePopup(id){
+  const i = db.issues.find(x => x.id === id);
+  if(!i) return;
+  $('#issuePopup').innerHTML = `
+    <div class="card" style="margin:0">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <strong><span class="sev ${i.severity}">${i.severity}</span> ${esc(i.type||'')}</strong>
+        <button onclick="document.getElementById('issuePopup').innerHTML=''">关闭</button>
+      </div>
+      <p style="margin:4px 0"><strong>问题：</strong>${esc(i.problem||'')}</p>
+      ${i.why ? `<p style="margin:4px 0"><strong>原因：</strong>${esc(i.why)}</p>` : ''}
+      ${i.suggestion ? `<p style="margin:4px 0"><strong>建议：</strong>${esc(i.suggestion)}</p>` : ''}
+      <div class="actions" style="margin-top:8px">
+        <button onclick="markIssueStatus('${i.id}','采纳')">采纳</button>
+        <button onclick="markIssueStatus('${i.id}','忽略')">忽略</button>
+      </div>
+    </div>
+  `;
+}
+
+function showAnchorPopup(id){
+  const a = db.anchors.find(x => x.id === id);
+  if(!a) return;
+  $('#issuePopup').innerHTML = `
+    <div class="card" style="margin:0">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <strong><span class="badge w${a.weight}">权重${a.weight}</span> <span class="badge type">${esc(a.type||'')}</span></strong>
+        <button onclick="document.getElementById('issuePopup').innerHTML=''">关闭</button>
+      </div>
+      <p style="margin:4px 0"><strong>原文：</strong>“${esc(a.anchor||'')}”</p>
+      ${a.weightWhy ? `<p style="margin:4px 0"><strong>理由：</strong>${esc(a.weightWhy)}</p>` : ''}
+      ${a.note ? `<p style="margin:4px 0"><strong>备注：</strong>${esc(a.note)}</p>` : ''}
+    </div>
+  `;
+}
+
+window.markIssueStatus = function(id, st){
+  const i = db.issues.find(x => x.id === id);
+  if(!i) return;
+  i.status = st;
+  save();
+  $('#issuePopup').innerHTML = '';
+  renderChapterContent();
+  toast('已标记为 ' + st);
+};
+
+/* ============ 锚点工具栏（选区标记） ============ */
+let selTimer = null;
+document.addEventListener('selectionchange', () => {
+  clearTimeout(selTimer);
+  selTimer = setTimeout(() => {
+    if(currentView !== 'read') return;
+    const sel = window.getSelection();
+    if(!sel || !sel.rangeCount) return;
+    const text = sel.toString().trim();
+    if(text.length < 4 || text.length > 60) return;
+    // 确认选区在 reader 里
+    const reader = $('#reader');
+    if(!reader.contains(sel.anchorNode)) return;
+    showAnchorToolbar(text);
+  }, 350);
+});
+
+function showAnchorToolbar(anchorText){
+  const old = document.querySelector('.anchor-toolbar');
+  if(old) old.remove();
+  const bar = document.createElement('div');
+  bar.className = 'anchor-toolbar';
+  bar.innerHTML = `
+    <select id="atType">
+      <option>暗线</option><option>人物</option><option>剧情</option>
+      <option>设定</option><option>伏笔</option><option>主题</option><option>其他</option>
+    </select>
+    <select id="atWeight">
+      <option value="5">5 主线</option><option value="4">4 重要</option>
+      <option value="3" selected>3 中等</option><option value="2">2 轻</option><option value="1">1 可删</option>
+    </select>
+    <button class="save" id="atSave">标记</button>
+    <button class="cancel" id="atCancel">取消</button>
+  `;
+  document.body.appendChild(bar);
+
+  $('#atSave').addEventListener('click', () => {
+    db.anchors.push({
+      id: uid(),
+      bookId: currentBookId,
+      chapterId: currentChapterId,
+      anchor: anchorText,
+      type: $('#atType').value,
+      weight: $('#atWeight').value,
+      weightWhy: '', targetId: '', note: '',
+      status: '有效'
+    });
+    save();
+    bar.remove();
+    window.getSelection().removeAllRanges();
+    renderChapterContent();
+    toast(`已标记：${$('#atType').value} · 权重 ${$('#atWeight').value}`);
+  });
+  $('#atCancel').addEventListener('click', () => {
+    bar.remove();
+    window.getSelection().removeAllRanges();
+  });
+}
+
+/* ============ 审阅解析 ============ */
+function parseReviewBlock(text){
+  const m = text.match(/【审阅】([\s\S]*?)【\/审阅】/);
+  if(!m) return null;
+  let body = m[1].trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');
+  try { return JSON.parse(body); } catch(e){
+    const s = body.indexOf('{'), en = body.lastIndexOf('}');
+    if(s >= 0 && en > s){
+      try { return JSON.parse(body.slice(s, en+1)); } catch(e2){ return null; }
+    }
+    return null;
+  }
+}
+
+function renderReviewPreview(){
+  const box = $('#reviewPreview');
+  if(!reviewItems.length){
+    box.innerHTML = '<p class="hint">没有解析到【审阅】块。确认豆包回答末尾有 <code>【审阅】...【/审阅】</code>。</p>';
+    return;
+  }
+  const chId = $('#reviewChapter').value;
+  const ch = db.chapters.find(c => c.id === chId);
+  const text = ch?.content || '';
+
+  box.innerHTML = reviewItems.map((it, idx) => {
+    const loc = locate(it.anchor, text);
+    const dup = db.issues.find(x => x.chapterId === chId && normalize(x.anchor) === normalize(it.anchor) && normalize(x.problem) === normalize(it.problem));
+    return `<div class="review-item">
+      <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">
+        <input type="checkbox" data-pick="${idx}" ${dup ? 'disabled' : 'checked'} style="width:auto;min-height:auto;margin-top:3px">
+        <div style="flex:1">
+          <div><span class="sev ${it.severity||'P1'}">${it.severity||'P1'}</span><strong>${esc(it.type||'其他')}</strong></div>
+          <div class="anchor">“${esc(it.anchor||'')}”</div>
+          <div>${esc(it.problem||'')}</div>
+          ${it.suggestion ? `<div style="font-size:12px;color:#5a5b6b;margin-top:4px">💡 ${esc(it.suggestion)}</div>` : ''}
+          ${dup ? '<div class="dup">已存在重复问题，跳过</div>' : ''}
+          ${!loc ? '<div class="unverified">锚点在正文中未匹配，可能被丢弃</div>' : ''}
+        </div>
+      </label>
+    </div>`;
+  }).join('') + `
+    <div class="actions" style="margin-top:8px">
+      <button id="confirmReview" class="primary">写入问题表</button>
+    </div>
+  `;
+
+  $('#confirmReview').addEventListener('click', () => {
+    const picks = [...box.querySelectorAll('[data-pick]:checked')].map(el => reviewItems[+el.dataset.pick]);
+    if(!picks.length){ toast('没有可写入的条目'); return; }
+    let added = 0, dropped = 0;
+    picks.forEach(it => {
+      const loc = locate(it.anchor, text);
+      if(!loc && !it.ruleId){ dropped++; return; }
+      db.issues.push({
+        id: uid(), bookId: currentBookId, chapterId: chId,
+        severity: it.severity || 'P1', type: it.type || '其他',
+        anchor: it.anchor || '', problem: it.problem || '',
+        why: it.why || '', suggestion: it.suggestion || '',
+        source: it.source || '汇总', ruleId: it.ruleId || '',
+        status: '待处理', verified: loc ? '是' : '否'
+      });
+      added++;
+    });
+    save();
+    box.innerHTML = `<p class="hint">已写入 ${added} 条${dropped ? `，丢弃 ${dropped} 条（锚点未匹配）` : ''}。</p>`;
+    toast('审阅入库完成');
+    renderRead();
+  });
+}
+
+$('#parseReview').addEventListener('click', () => {
+  const text = $('#reviewInput').value.trim();
+  if(!text){ toast('先粘贴豆包回答'); return; }
+  const data = parseReviewBlock(text);
+  if(!data){ toast('未解析到【审阅】块'); return; }
+  reviewItems = data.issues || [];
+  renderReviewPreview();
+});
+$('#clearReview').addEventListener('click', () => {
+  $('#reviewInput').value = '';
+  $('#reviewPreview').innerHTML = '';
+  reviewItems = [];
+});
+
+/* ============ 入库解析 ============ */
+function parseInboxBlock(text){
+  const m = text.match(/【入库】([\s\S]*?)【\/入库】/);
+  if(!m) return [];
+  let body = m[1].trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');
+  try {
+    const d = JSON.parse(body);
+    return Array.isArray(d) ? d : [d];
+  } catch(e){
+    const s = body.indexOf('['), en = body.lastIndexOf(']');
+    if(s >= 0 && en > s){
+      try { return JSON.parse(body.slice(s, en+1)); } catch(e2){}
+    }
+    const s2 = body.indexOf('{'), en2 = body.lastIndexOf('}');
+    if(s2 >= 0 && en2 > s2){
+      try { return [JSON.parse(body.slice(s2, en2+1))]; } catch(e3){}
+    }
+    return [];
+  }
+}
+
+function renderInboxPreview(){
+  const box = $('#inboxPreview');
+  if(!inboxItems.length){
+    box.innerHTML = '<p class="hint">没有解析到【入库】块。确认豆包回答末尾有 <code>【入库】...【/入库】</code>。</p>';
+    return;
+  }
+  box.innerHTML = inboxItems.map((it, idx) => {
+    const target = it.target;
+    const def = SCHEMA[target];
+    const data = it.data || {};
+    const dup = def && db[target]?.some(r => JSON.stringify(r).includes(normalize(data.content || data.name || '')) && normalize(data.content || data.name || '').length > 0);
+    return `<div class="review-item">
+      <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">
+        <input type="checkbox" data-pick="${idx}" checked style="width:auto;min-height:auto;margin-top:3px">
+        <div style="flex:1">
+          <div><span class="badge type">${esc(target||'?')}</span> ${esc(data.content || data.name || data.anchor || JSON.stringify(data).slice(0,60))}</div>
+          ${!def ? '<div class="unverified">未知 target，将被跳过</div>' : ''}
+        </div>
+      </label>
+    </div>`;
+  }).join('') + `
+    <div class="actions" style="margin-top:8px">
+      <button id="confirmInbox" class="primary">写入数据库</button>
+    </div>
+  `;
+
+  $('#confirmInbox').addEventListener('click', () => {
+    const picks = [...box.querySelectorAll('[data-pick]:checked')].map(el => inboxItems[+el.dataset.pick]);
+    let added = 0, dropped = 0;
+    picks.forEach(it => {
+      const def = SCHEMA[it.target];
+      if(!def){ dropped++; return; }
+      const record = { id: uid(), ...(it.data || {}) };
+      if(def.layer === 'book' && !record.bookId) record.bookId = currentBookId;
+      db[it.target].push(record);
+      added++;
+    });
+    save();
+    if(db.books) refreshBookSelect();
+    box.innerHTML = `<p class="hint">已写入 ${added} 条${dropped ? `，跳过 ${dropped} 条未知目标` : ''}。</p>`;
+    toast('入库完成');
+  });
+}
+
+$('#parseInbox').addEventListener('click', () => {
+  const text = $('#inboxInput').value.trim();
+  if(!text){ toast('先粘贴豆包回答'); return; }
+  inboxItems = parseInboxBlock(text);
+  renderInboxPreview();
+});
+$('#clearInbox').addEventListener('click', () => {
+  $('#inboxInput').value = '';
+  $('#inboxPreview').innerHTML = '';
+  inboxItems = [];
+});
+
+/* ============ 导图视图 ============ */
+function renderMap(){
+  if(!currentBookId){ $('#mapBody').innerHTML = '<p class="hint">先在数据库→书籍新建一本。</p>'; return; }
+  const book = db.books.find(b => b.id === currentBookId);
+  if(!book){ $('#mapBody').innerHTML = '<p class="hint">当前书不存在。</p>'; return; }
+
+  const minW = +$('#minWeight').value || 1;
+  const filters = {};
+  $$('.map-side input[type=checkbox]').forEach(cb => filters[cb.dataset.f] = cb.checked);
+
+  const chars = db.characters.filter(c => c.bookId === book.id && c.status !== '废弃');
+  const world = db.worldbuilding.filter(w => w.bookId === book.id);
+  const tl = db.timeline.filter(t => t.bookId === book.id).sort((a,b) => (a.chapter||0) - (b.chapter||0));
+  const fs = db.foreshadowing.filter(f => f.bookId === book.id);
+  const anchors = db.anchors.filter(a => a.bookId === book.id && a.status === '有效' && +a.weight >= minW).sort((a,b) => (+b.weight) - (+a.weight));
+
+  const wBadge = w => w ? `<span class="badge w${w}">权重${w}</span>` : '';
+  let html = `<div class="map-tree"><details open><summary><strong>《${esc(book.title)}》</strong> · ${esc(book.genre||'')}</summary>`;
+
+  if(filters.characters && chars.length){
+    const roleOrder = ['主角','配角','反派','龙套'];
+    html += `<details open data-f="characters"><summary>人物（${chars.length}）</summary>`;
+    roleOrder.forEach(role => {
+      const list = chars.filter(c => c.role === role);
+      if(!list.length) return;
+      html += `<details><summary>${role}（${list.length}）</summary>`;
+      list.forEach(c => {
+        const a = anchors.find(x => x.targetId === c.id);
+        html += `<div class="map-leaf"><span class="map-node" data-jump="characters:${c.id}">${esc(c.name)}</span>${a ? wBadge(a.weight) : ''}</div>`;
+      });
+      html += `</details>`;
+    });
+    html += `</details>`;
+  }
+
+  if(filters.worldbuilding && world.length){
+    const cats = [...new Set(world.map(w => w.category))];
+    html += `<details><summary>世界观（${world.length}）</summary>`;
+    cats.forEach(cat => {
+      const list = world.filter(w => w.category === cat);
+      html += `<details><summary>${esc(cat)}（${list.length}）</summary>`;
+      list.forEach(w => {
+        html += `<div class="map-leaf"><span class="map-node" data-jump="worldbuilding:${w.id}">${esc(w.name)}</span>${w.constraints ? '<span class="badge hard">硬约束</span>' : ''}</div>`;
+      });
+      html += `</details>`;
+    });
+    html += `</details>`;
+  }
+
+  if(filters.timeline && tl.length){
+    html += `<details><summary>时间线（${tl.length}）</summary>`;
+    tl.slice(0, 40).forEach(t => {
+      html += `<div class="map-leaf"><span class="map-node" data-jump="timeline:${t.id}">第${t.chapter||'?'}章 · ${esc((t.event||'').slice(0,30))}</span></div>`;
+    });
+    html += `</details>`;
+  }
+
+  if(filters.foreshadowing && fs.length){
+    const open = fs.filter(f => f.status === '已埋未收');
+    const closed = fs.filter(f => f.status === '已收');
+    html += `<details><summary>伏笔（${fs.length}）</summary>`;
+    if(open.length){
+      html += `<details><summary>已埋未收（${open.length}）</summary>`;
+      open.forEach(f => {
+        html += `<div class="map-leaf"><span class="map-node" data-jump="foreshadowing:${f.id}">“${esc((f.plantedText||'').slice(0,20))}”</span><span class="badge type">第${f.plantedChapter||'?'}章</span></div>`;
+      });
+      html += `</details>`;
+    }
+    if(closed.length){
+      html += `<details><summary>已回收（${closed.length}）</summary>`;
+      closed.forEach(f => {
+        html += `<div class="map-leaf">“${esc((f.plantedText||'').slice(0,20))}” → 第${f.payoffChapter||'?'}章</div>`;
+      });
+      html += `</details>`;
+    }
+    html += `</details>`;
+  }
+
+  if(filters.anchors && anchors.length){
+    html += `<details><summary>锚点（权重≥${minW} · ${anchors.length}）</summary>`;
+    [5,4,3,2,1].forEach(w => {
+      const list = anchors.filter(a => +a.weight === w);
+      if(!list.length) return;
+      html += `<details><summary>权重 ${w}（${list.length}）</summary>`;
+      list.forEach(a => {
+        html += `<div class="map-leaf"><span class="badge type">${esc(a.type||'')}</span> <span class="map-node" data-jump="anchors:${a.id}">“${esc((a.anchor||'').slice(0,25))}”</span></div>`;
+      });
+      html += `</details>`;
+    });
+    html += `</details>`;
+  }
+
+  html += `</details></div>`;
+  $('#mapBody').innerHTML = html;
+
+  $('#mapBody').querySelectorAll('[data-jump]').forEach(node => {
+    node.addEventListener('click', () => {
+      const [table, id] = node.dataset.jump.split(':');
+      activeTab = table;
+      editingId = id;
+      switchView('db');
+      renderAll();
+    });
+  });
+}
+
+$('#minWeight').addEventListener('change', renderMap);
+document.addEventListener('change', e => {
+  if(e.target.matches('.map-side input[type=checkbox]')) renderMap();
+});
+
+$('#exportMermaid').addEventListener('click', () => {
+  const book = db.books.find(b => b.id === currentBookId);
+  if(!book){ toast('先选一本书'); return; }
+  const lines = ['mindmap', `  root((《${book.title}》))`];
+  const chars = db.characters.filter(c => c.bookId === book.id && c.status !== '废弃');
+  if(chars.length){
+    lines.push('    人物');
+    chars.forEach(c => lines.push(`      ${c.name}${c.role ? '('+c.role+')' : ''}`));
+  }
+  const world = db.worldbuilding.filter(w => w.bookId === book.id);
+  if(world.length){
+    lines.push('    世界观');
+    world.forEach(w => lines.push(`      ${w.category}: ${w.name}`));
+  }
+  const fs = db.foreshadowing.filter(f => f.bookId === book.id);
+  if(fs.length){
+    lines.push('    伏笔');
+    fs.forEach(f => lines.push(`      ${f.status}: ${(f.plantedText||'').slice(0,12)}`));
+  }
+  const anchors = db.anchors.filter(a => a.bookId === book.id && +a.weight >= 4);
+  if(anchors.length){
+    lines.push('    高权重锚点');
+    anchors.forEach(a => lines.push(`      [${a.weight}] ${a.type}: ${(a.anchor||'').slice(0,12)}`));
+  }
+  const src = lines.join('\n');
+  navigator.clipboard?.writeText(src).then(() => toast('Mermaid 已复制')).catch(() => toast('复制失败'));
+});
+
+/* ============ 同步视图 ============ */
+function renderSyncParams(){
+  const box = $('#syncParams');
+  if(syncMode === 'task'){
+    const opts = db.templates.map(t => t.name).filter(Boolean);
+    box.innerHTML = opts.length
+      ? `<div class="field"><label>选择任务模板</label><select id="syncParamSel">${opts.map(o => `<option ${o === syncParam ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`
+      : '<p class="hint">还没有任务模板。</p>';
+  } else if(syncMode === 'reviewChapter'){
+    const opts = db.chapters.filter(c => c.bookId === currentBookId).map(c => `第${c.index||'?'}章 ${c.title||''}`);
+    box.innerHTML = opts.length
+      ? `<div class="field"><label>选择章节</label><select id="syncParamSel">${opts.map(o => `<option ${o === syncParam ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`
+      : '<p class="hint">当前书还没有章节。</p>';
+  } else {
+    box.innerHTML = '';
+  }
+  const sel = $('#syncParamSel');
+  if(sel){
+    syncParam = sel.value;
+    sel.addEventListener('change', () => { syncParam = sel.value; });
+  }
+}
+
+function buildPack(){
+  const book = db.books.find(b => b.id === currentBookId);
+  const sections = [];
+  const total = Object.values(db).reduce((s, arr) => s + arr.length, 0);
+
+  sections.push('# 数据同步包', '', '## 数据说明',
+    `- 本包来自本地数据库，共 ${total} 条记录。`,
+    `- 当前书：《${book?.title || '未选'}》`,
+    '- 使用方法：请按用户要求，从下面的结构化数据中检索对应条目，不要编造不存在的数据。',
+    '- 如果用户要求的内容不在包内，请说明「未在同步包中找到」，不要臆测。',
+    '- 本次对话中新确定的规则/设定，请在回答末尾按【入库】[...]【/入库】格式输出，便于写回数据库。',
+    '- 审阅结果请按【审阅】{...}【/审阅】格式输出。',
+    ''
+  );
+
+  const pushSection = (key, rows) => {
+    if(!rows || !rows.length) return;
+    const def = SCHEMA[key];
+    sections.push(`## ${def.title}（${rows.length}）`, '');
+    rows.forEach(r => {
+      sections.push(`### ${def.display(r)}`);
+      def.fields.forEach(f => {
+        const v = r[f.key];
+        if(v === undefined || v === '') return;
+        sections.push(`- ${f.label}：${v}`);
+      });
+      sections.push('');
+    });
+  };
+
+  if(syncMode === 'index'){
+    Object.entries(SCHEMA).forEach(([key, def]) => {
+      const rows = def.layer === 'book' ? db[key].filter(r => r.bookId === currentBookId) : db[key];
+      if(!rows.length) return;
+      sections.push(`## ${def.title}（索引）`, '');
+      rows.forEach(r => sections.push(`- [${r.id}] ${def.display(r)} — ${def.meta(r)}`));
+      sections.push('');
+    });
+    return sections.join('\n');
+  }
+
+  if(syncMode === 'continue'){
+    pushSection('rules', db.rules.filter(r => r.scope === '全局' || !r.scope));
+    pushSection('preferences', db.preferences.filter(p => p.scope === '全局' || !p.scope));
+    pushSection('characters', db.characters.filter(c => c.bookId === currentBookId && c.status !== '废弃'));
+    pushSection('worldbuilding', db.worldbuilding.filter(w => w.bookId === currentBookId));
+    pushSection('foreshadowing', db.foreshadowing.filter(f => f.bookId === currentBookId && f.status === '已埋未收'));
+    pushSection('decisions', db.decisions.filter(d => d.bookId === currentBookId && d.status === '生效'));
+    pushSection('anchors', db.anchors.filter(a => a.bookId === currentBookId && a.status === '有效' && +a.weight >= 4));
+    const chapters = db.chapters.filter(c => c.bookId === currentBookId).slice(-3);
+    pushSection('chapters', chapters);
+    if(book){
+      sections.push('## 续写位置', `- 当前写到：第 ${book.cursorChapter || '?'} 章`, `- 上一章最后一句：${book.cursorSentence || '（未填）'}`, '');
+    }
+    sections.push('## 本次任务', '续写下一章，遵循以上全部规则和设定。', '');
+  } else if(syncMode === 'reviewChapter'){
+    pushSection('rules', db.rules.filter(r => r.scope === '全局' || !r.scope));
+    pushSection('preferences', db.preferences);
+    pushSection('characters', db.characters.filter(c => c.bookId === currentBookId && c.status !== '废弃'));
+    pushSection('worldbuilding', db.worldbuilding.filter(w => w.bookId === currentBookId));
+    pushSection('foreshadowing', db.foreshadowing.filter(f => f.bookId === currentBookId));
+    const chapters = db.chapters.filter(c => c.bookId === currentBookId);
+    const target = chapters.find(c => `第${c.index||'?'}章 ${c.title||''}` === syncParam) || chapters[chapters.length-1];
+    if(target){
+      sections.push('## 待审章节', `### 第${target.index||'?'}章 ${target.title||''}`, '', target.content || '', '');
+      const existing = db.issues.filter(i => i.chapterId === target.id);
+      if(existing.length){
+        sections.push('## 已有问题（避免重复）', '');
+        existing.forEach(i => sections.push(`- [${i.severity}] ${i.problem}`));
+        sections.push('');
+      }
+    }
+    sections.push('## 审阅输出格式', '请输出【审阅】{...}【/审阅】块，包含 issues 数组。', '');
+  } else if(syncMode === 'reviewBook'){
+    pushSection('rules', db.rules);
+    pushSection('preferences', db.preferences);
+    pushSection('characters', db.characters.filter(c => c.bookId === currentBookId));
+    pushSection('worldbuilding', db.worldbuilding.filter(w => w.bookId === currentBookId));
+    pushSection('timeline', db.timeline.filter(t => t.bookId === currentBookId));
+    pushSection('foreshadowing', db.foreshadowing.filter(f => f.bookId === currentBookId));
+    pushSection('chapters', db.chapters.filter(c => c.bookId === currentBookId));
+    sections.push('## 审阅输出格式', '请输出【审阅】{...}【/审阅】块，包含 issues 数组。', '');
+  } else if(syncMode === 'task'){
+    const tpl = db.templates.find(t => t.name === syncParam);
+    if(tpl) pushSection('templates', [tpl]);
+    pushSection('habits', db.habits);
+    pushSection('preferences', db.preferences);
+    pushSection('rules', db.rules.filter(r => r.scope === '全局' || !r.scope));
+    pushSection('decisions', db.decisions.filter(d => d.bookId === currentBookId && d.status === '生效'));
+  } else {
+    // full
+    Object.entries(SCHEMA).forEach(([key, def]) => {
+      const rows = def.layer === 'book' ? db[key].filter(r => r.bookId === currentBookId) : db[key];
+      pushSection(key, rows);
+    });
+  }
+
+  sections.push('---');
+  sections.push('请先读这份同步包，之后按我的习惯和已定决策执行，不要重复问已经定过的事。');
+  return sections.join('\n');
+}
+
+$('#gen').addEventListener('click', () => {
+  $('#packOut').textContent = buildPack();
+  toast('已生成');
+});
+
+$('#copy').addEventListener('click', async () => {
+  const t = $('#packOut').textContent;
+  if(t === '尚未生成'){ toast('先点生成'); return; }
+  try {
+    await navigator.clipboard.writeText(t);
+    toast('已复制');
+  } catch(e){ toast('复制失败，手动选中'); }
+});
+
+$$('#syncMode button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $$('#syncMode button').forEach(b => b.classList.remove('primary'));
+    btn.classList.add('primary');
+    syncMode = btn.dataset.mode;
+    syncParam = '';
+    renderSyncParams();
+  });
+});
+
+/* ============ 导出 / 导入 ============ */
+$('#exportDb').addEventListener('click', () => {
+  const json = JSON.stringify(db, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `通读挂件_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  localStorage.setItem(EXPORT_KEY, Date.now());
+  refreshExportHint();
+  navigator.clipboard?.writeText(json).then(() => toast('已下载，同时已复制 JSON')).catch(() => toast('已下载'));
+});
+
+$('#importBtn').addEventListener('click', () => $('#importFile').click());
+$('#importFile').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      const mode = confirm('点“确定”=覆盖当前库，点“取消”=合并导入');
+      if(mode){
+        Object.keys(SCHEMA).forEach(k => db[k] = Array.isArray(d[k]) ? d[k] : []);
+      } else {
+        Object.keys(SCHEMA).forEach(k => {
+          const incoming = Array.isArray(d[k]) ? d[k] : [];
+          const map = new Map(db[k].map(r => [r.id, r]));
+          incoming.forEach(r => { if(r.id) map.set(r.id, r); else db[k].push(r); });
+          db[k] = [...map.values()];
+        });
+      }
+      save();
+      refreshBookSelect();
+      editingId = null;
+      renderAll();
+      toast(mode ? '已覆盖导入' : '已合并导入');
+    } catch(err){ toast('文件格式不对：' + err.message); }
+  };
+  r.readAsText(f);
+});
+
+$('#reloadDb').addEventListener('click', () => {
+  load();
+  editingId = null;
+  renderAll();
+  toast('已刷新');
+});
+
+/* ============ 顶部书切换 ============ */
+$('#currentBook').addEventListener('change', e => {
+  currentBookId = e.target.value || null;
+  currentChapterId = null;
+  editingId = null;
+  refreshChapterSelects();
+  if(currentView === 'db') renderAll();
+  if(currentView === 'read') renderRead();
+  if(currentView === 'map') renderMap();
+  if(currentView === 'sync') renderSyncParams();
+});
+
+/* ============ 视图 tab ============ */
+$$('#viewTabs button').forEach(b => {
+  b.addEventListener('click', () => switchView(b.dataset.view));
+});
+
+/* ============ 阅读工具 ============ */
+$('#fontSize').addEventListener('change', e => {
+  $('#reader').style.fontSize = (e.target.value || 16) + 'px';
+});
+$('#markRead').addEventListener('click', () => {
+  const ch = db.chapters.find(c => c.id === currentChapterId);
+  if(!ch){ toast('先选章节'); return; }
+  ch.readState = '已读';
+  save();
+  renderRead();
+  toast('已标记已读');
+});
+
+/* ============ 跨标签页同步 ============ */
+window.addEventListener('storage', e => {
+  if(e.key === DB_KEY){
+    load();
+    editingId = null;
+    if(currentView === 'db') renderAll();
+    if(currentView === 'read') renderRead();
+    if(currentView === 'map') renderMap();
+    toast('检测到其他标签页更新，已同步');
+  }
+});
+
+window.addEventListener('beforeunload', () => save());
+
+/* ============ 初始化 ============ */
+load();
+renderAll();
+
+/* PWA 注册 */
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
